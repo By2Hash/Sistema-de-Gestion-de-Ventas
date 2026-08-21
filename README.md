@@ -30,16 +30,3 @@ Aplicación web interactiva desarrollada para la gestión y registro de ventas e
 - **Exclusión de Archivos Sensibles:** Configuración de `.gitignore` para prevenir la exposición de llaves de Google Service Account en repositorios públicos.
 
 ---
-
-## 💻 Instalación y Configuración Local
-
-1. **Clonar el repositorio:**
-   ```bash
-   git clone [https://github.com/By2Hash/KioscoApp.git](https://github.com/By2Hash/KioscoApp.git)
-   cd KioscoApp
-
-## Dependencias:
-  pip install -r requirements.txt
-
-## Ejecutar la aplicación:
-  streamlit run app.py
