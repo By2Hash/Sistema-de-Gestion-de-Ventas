@@ -2,70 +2,105 @@ import streamlit as st
 import gspread
 from google.oauth2.service_account import Credentials
 from datetime import datetime
+import streamlit_authenticator as stauth
 
-# Configuración de la página para celulares
-st.set_page_config(page_title="Registro de Ventas", page_icon="📝", layout="centered")          
+# Configuración de página
+st.set_page_config(page_title="Kiosco App", page_icon="🛒", layout="centered")
 
-st.title("🛒 Registro de Ventas")
+# --- 1. CONFIGURACIÓN DE AUTENTICACIÓN ---
+credentials = st.secrets["credentials"].to_dict()
 
-# 1. Conexión a Google Sheets leyendo los Secrets de Streamlit
-@st.cache_resource
-def conectar_sheets():
-    scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
-    ]
-    # Lee directamente las credenciales guardadas en Secrets
-    creds = Credentials.from_service_account_info(
-        st.secrets["gcp_service_account"], 
-        scopes=scopes
-    )
-    client = gspread.authorize(creds)
-    # Abre la hoja usando el ID exacto
-    sheet = client.open_by_key("1s0C6CZ4x3ZuLHCn3hx0TG6N5GbDLuvE-aW44kqZ8VtU").sheet1
-    return sheet
+authenticator = stauth.Authenticate(
+    credentials,
+    "kiosco_cookie_name",
+    "kiosco_signature_key",
+    cookie_expiry_days=30
+)
 
-try:
-    sheet = conectar_sheets()
-except Exception as error:
-    st.error(f"Error al conectar con Google Sheets: {error}")
+# Renderizar módulo de Login
+authenticator.login()
 
-# 2. Formulario visual para los empleados
-with st.form("form_venta", clear_on_submit=True):
-    producto = st.text_input("📦 Producto:")
+if st.session_state["authentication_status"] is False:
+    st.error("Usuario o contraseña incorrectos.")
     
-    categoria = st.selectbox(
-        "🏷️ Categoría:",
-        ["Bebidas", "Comida", "Limpieza", "Varios"]
-    )
-    
-    precio = st.number_input("💵 Precio ($):", min_value=0.0, step=50.0)
-    
-    pago = st.radio(
-        "💳 Método de Pago:",
-        ["Efectivo", "Transferencia", "Débito", "Crédito"],
-        horizontal=True
-    )
-    
-    enviar = st.form_submit_button("✅ Registrar Venta")
+    # Opción para recuperar contraseña
+    with st.expander("🔑 ¿Olvidaste tu contraseña?"):
+        usuario_recup = st.text_input("Usuario:")
+        pin_ingresado = st.text_input("PIN Maestro de Recuperación:", type="password")
+        nueva_clave = st.text_input("Nueva Contraseña:", type="password")
+        if st.button("Restablecer Contraseña"):
+            if pin_ingresado == st.secrets["credentials"]["pin_recuperacion"]:
+                st.success(f"Solicitud aceptada. Contacta al Admin para actualizar la clave del usuario '{usuario_recup}'.")
+            else:
+                st.error("PIN Maestro incorrecto.")
 
-# 3. Procesar y guardar los datos
-if enviar:
-    if not producto or precio <= 0:
-        st.warning("⚠️ Por favor completa el nombre del producto y un precio válido.")
+elif st.session_state["authentication_status"] is None:
+    st.info("Por favor ingresa tu usuario y contraseña para continuar.")
+
+# --- 2. APLICACIÓN PRINCIPAL (SOLO USUARIOS AUTENTICADOS) ---
+elif st.session_state["authentication_status"]:
+    
+    # Barra lateral con información del usuario y Logout
+    st.sidebar.write(f"Bienvenido, **{st.session_state['name']}**")
+    authenticator.logout("Cerrar Sesión", "sidebar")
+    
+    # Rol del usuario actual
+    usuario_actual = st.session_state["username"]
+    rol_actual = credentials["usernames"][usuario_actual].get("role", "user")
+
+    # Conexión a Google Sheets
+    @st.cache_resource
+    def conectar_sheets():
+        scopes = [
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
+        creds = Credentials.from_service_account_info(
+            st.secrets["gcp_service_account"], 
+            scopes=scopes
+        )
+        client = gspread.authorize(creds)
+        sheet = client.open_by_key("1s0C6CZ4x3ZuLHCn3hx0TG6N5GbDLuvE-aW44kqZ8VtU").sheet1
+        return sheet
+
+    try:
+        sheet = conectar_sheets()
+    except Exception as error:
+        st.error(f"Error al conectar con Google Sheets: {error}")
+        st.stop()
+
+    # Vistas según el Rol
+    if rol_actual == "admin":
+        tab1, tab2 = st.tabs(["📝 Registrar Venta", "⚙️ Panel Admin"])
     else:
-        fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
-        try:
-            nueva_fila = [fecha_actual, producto, categoria, precio, pago]
-            
-            # Cuenta filas ocupadas solo en la Columna A para evitar saltos por la tabla lateral
-            columna_a = [val for val in sheet.col_values(1) if val.strip() != ""]
-            siguiente_fila = len(columna_a) + 1
-            
-            # Inserta exactamente en las columnas A a E
-            sheet.update(range_name=f"A{siguiente_fila}:E{siguiente_fila}", values=[nueva_fila])
-            
-            st.success(f"¡Venta registrada!\n\n**Producto:** {producto} | **Total:** ${precio}")
-        except Exception as error:
-            st.error(f"Error al guardar los datos: {error}")
+        tab1 = st.container()
+
+    # Vista Formulario (Para Empleados y Admin)
+    with tab1:
+        st.title("🛒 Registro de Ventas")
+        with st.form("form_venta", clear_on_submit=True):
+            producto = st.text_input("📦 Producto:")
+            categoria = st.selectbox("🏷️ Categoría:", ["Bebidas", "Comida", "Limpieza", "Varios"])
+            precio = st.number_input("💵 Precio ($):", min_value=0.0, step=50.0)
+            pago = st.radio("💳 Método de Pago:", ["Efectivo", "Transferencia", "Débito", "Crédito"], horizontal=True)
+            enviar = st.form_submit_button("✅ Registrar Venta")
+
+        if enviar:
+            if not producto or precio <= 0:
+                st.warning("⚠️ Por favor completa el nombre del producto y un precio válido.")
+            else:
+                fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                try:
+                    nueva_fila = [fecha_actual, producto, categoria, precio, pago, st.session_state['name']]
+                    columna_a = [val for val in sheet.col_values(1) if val.strip() != ""]
+                    siguiente_fila = len(columna_a) + 1
+                    sheet.update(range_name=f"A{siguiente_fila}:F{siguiente_fila}", values=[nueva_fila])
+                    st.success(f"¡Venta registrada por {st.session_state['name']}!\n\n**Producto:** {producto} | **Total:** ${precio}")
+                except Exception as error:
+                    st.error(f"Error al guardar los datos: {error}")
+
+    # Vista Exclusiva del Admin
+    if rol_actual == "admin":
+        with tab2:
+            st.title("⚙️ Panel de Administración")
+            st.info("Vista exclusiva para administradores. Aquí puedes integrar reportes o métricas avanzadas.")
