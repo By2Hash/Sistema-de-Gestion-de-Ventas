@@ -1,0 +1,8 @@
+# Ignorar credenciales privadas
+credenciales.json
+credentials.json
+
+# Ignorar archivos temporales de Python
+__pycache__/
+*.pyc
+.env
