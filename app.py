@@ -8,16 +8,20 @@ st.set_page_config(page_title="Registro de Ventas", page_icon="📝", layout="ce
 
 st.title("🛒 Registro de Ventas")
 
-# 1. Conexión a Google Sheets con scopes completos
+# 1. Conexión a Google Sheets leyendo los Secrets de Streamlit
 @st.cache_resource
 def conectar_sheets():
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive"
     ]
-    creds = Credentials.from_service_account_file("credenciales.json", scopes=scopes)
+    # Lee directamente las credenciales guardadas en Secrets
+    creds = Credentials.from_service_account_info(
+        st.secrets["gcp_service_account"], 
+        scopes=scopes
+    )
     client = gspread.authorize(creds)
-    # Abre la hoja usando el ID correcto
+    # Abre la hoja usando el ID exacto
     sheet = client.open_by_key("1s0C6CZ4x3ZuLHCn3hx0TG6N5GbDLuvE-aW44kqZ8VtU").sheet1
     return sheet
 
@@ -45,7 +49,7 @@ with st.form("form_venta", clear_on_submit=True):
     
     enviar = st.form_submit_button("✅ Registrar Venta")
 
-# 3. Procesar los datos
+# 3. Procesar y guardar los datos
 if enviar:
     if not producto or precio <= 0:
         st.warning("⚠️ Por favor completa el nombre del producto y un precio válido.")
@@ -55,11 +59,11 @@ if enviar:
         try:
             nueva_fila = [fecha_actual, producto, categoria, precio, pago]
             
-            # Cuenta cuántas filas ocupadas hay SOLO en la Columna A (Ventas)
+            # Cuenta filas ocupadas solo en la Columna A para evitar saltos por la tabla lateral
             columna_a = [val for val in sheet.col_values(1) if val.strip() != ""]
             siguiente_fila = len(columna_a) + 1
             
-            # Inserta exactamente de la columna A a la E en esa fila
+            # Inserta exactamente en las columnas A a E
             sheet.update(range_name=f"A{siguiente_fila}:E{siguiente_fila}", values=[nueva_fila])
             
             st.success(f"¡Venta registrada!\n\n**Producto:** {producto} | **Total:** ${precio}")
