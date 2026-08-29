@@ -1,5 +1,6 @@
 import streamlit as st
 import gspread
+import pandas as pd
 from google.oauth2.service_account import Credentials
 from datetime import datetime
 import streamlit_authenticator as stauth
@@ -23,7 +24,6 @@ authenticator.login()
 if st.session_state["authentication_status"] is False:
     st.error("Usuario o contraseña incorrectos.")
     
-    # Opción para recuperar contraseña
     with st.expander("🔑 ¿Olvidaste tu contraseña?"):
         usuario_recup = st.text_input("Usuario:")
         pin_ingresado = st.text_input("PIN Maestro de Recuperación:", type="password")
@@ -37,7 +37,7 @@ if st.session_state["authentication_status"] is False:
 elif st.session_state["authentication_status"] is None:
     st.info("Por favor ingresa tu usuario y contraseña para continuar.")
 
-# --- 2. APLICACIÓN PRINCIPAL (SOLO USUARIOS AUTENTICADOS) ---
+# --- 2. APLICACIÓN PRINCIPAL (USUARIOS AUTENTICADOS) ---
 elif st.session_state["authentication_status"]:
     
     # Barra lateral con información del usuario y Logout
@@ -69,14 +69,11 @@ elif st.session_state["authentication_status"]:
         st.error(f"Error al conectar con Google Sheets: {error}")
         st.stop()
 
-    # Vistas según el Rol
-    if rol_actual == "admin":
-        tab1, tab2 = st.tabs(["📝 Registrar Venta", "⚙️ Panel Admin"])
-    else:
-        tab1 = st.container()
+    # Pestañas principales para todos los usuarios (Empleados y Admin)
+    tab_registro, tab_tabla = st.tabs(["📝 Registrar Venta", "📊 Ver Planilla"])
 
-    # Vista Formulario (Para Empleados y Admin)
-    with tab1:
+    # --- PESTAÑA 1: REGISTRO DE VENTAS ---
+    with tab_registro:
         st.title("🛒 Registro de Ventas")
         with st.form("form_venta", clear_on_submit=True):
             producto = st.text_input("📦 Producto:")
@@ -99,8 +96,31 @@ elif st.session_state["authentication_status"]:
                 except Exception as error:
                     st.error(f"Error al guardar los datos: {error}")
 
-    # Vista Exclusiva del Admin
-    if rol_actual == "admin":
-        with tab2:
-            st.title("⚙️ Panel de Administración")
-            st.info("Vista exclusiva para administradores. Aquí puedes integrar reportes o métricas avanzadas.")
+    # --- PESTAÑA 2: VISUALIZACIÓN DE PLANILLA Y BOTÓN A GOOGLE SHEETS ---
+    with tab_tabla:
+        st.title("📊 Planilla en Tiempo Real")
+        
+        # AQUÍ PONES LA URL DE TU PLANILLA PARA LOS EMPLEADOS:
+        st.link_button(
+            label="🔗 Abrir Google Sheets en pestaña nueva",
+            url="https://docs.google.com/spreadsheets/d/1s0C6CZ4x3ZuLHCn3hx0TG6N5GbDLuvE-aW44kqZ8VtU/edit?gid=0#gid=0",
+            use_container_width=True
+        )
+        
+        st.write("---")
+        st.subheader("📋 Datos Registrados (Solo Lectura)")
+        
+        # Carga segura de los datos
+        try:
+            todos_los_valores = sheet.get_all_values()
+            if len(todos_los_valores) > 1:
+                encabezados = todos_los_valores[0]
+                filas = todos_los_valores[1:]
+                df = pd.DataFrame(filas, columns=encabezados)
+                st.dataframe(df, use_container_width=True)
+            elif len(todos_los_valores) == 1:
+                st.info("La planilla solo tiene los encabezados pero no hay ventas registradas.")
+            else:
+                st.info("La planilla está completamente vacía.")
+        except Exception as e:
+            st.error(f"Error al cargar la vista previa: {e}")
