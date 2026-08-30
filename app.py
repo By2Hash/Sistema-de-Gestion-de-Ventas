@@ -3,6 +3,7 @@ import gspread
 import pandas as pd
 from google.oauth2.service_account import Credentials
 from datetime import datetime
+from zoneinfo import ZoneInfo  # <-- Agregado para la zona horaria
 import streamlit_authenticator as stauth
 
 # Configuración de página
@@ -86,7 +87,9 @@ elif st.session_state["authentication_status"]:
             if not producto or precio <= 0:
                 st.warning("⚠️ Por favor completa el nombre del producto y un precio válido.")
             else:
-                fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                # Se obtiene la hora exacta de Argentina (GMT-3)
+                zona_ar = ZoneInfo("America/Argentina/Buenos_Aires")
+                fecha_actual = datetime.now(zona_ar).strftime("%Y-%m-%d %H:%M:%S")
                 try:
                     nueva_fila = [fecha_actual, producto, categoria, precio, pago, st.session_state['name']]
                     columna_a = [val for val in sheet.col_values(1) if val.strip() != ""]
